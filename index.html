@@ -102,6 +102,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.25;margin:28px 0 6px;font-weight
 .opt .k{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
   font-family:var(--font-mono);font-size:14px;background:var(--surface);border:1px solid var(--line);font-weight:500}
 .opt:not(:disabled):hover{border-color:var(--accent)}
+.opt.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .opt:disabled{cursor:default}
 .opt.right{background:var(--ok-soft);border-color:var(--ok)}
 .opt.right .k{background:var(--ok);border-color:var(--ok);color:var(--surface)}
@@ -1525,7 +1526,7 @@ const SUBJECTS = [
       const k=q.k||(norm(q.q)+'|'+norm(q.o[q.a]));
       if(!seen.has(k)){seen.add(k);all.push(q);}
     }));
-    if(all.length) s.quizzes.unshift({id:'all',all:true,title:'All Questions',questions:all});
+    s.pool=all; if(all.length) s.quizzes.unshift({id:'all',all:true,title:'All Questions',questions:all});
   });
 })();
 function mixQs(qs,on){
@@ -1601,20 +1602,36 @@ function subject(){
   <div class="subject-head" style="margin-top:24px"><div class="sym" aria-hidden="true">${s.sym}</div>
   <div><h1 style="margin:0;direction:ltr;text-align:left">${s.name}</h1></div></div>
   <div style="height:20px"></div>
-  <div class="quizlist">${s.quizzes.length?'':'<p class="lead" style="margin:0">Nothing here yet.</p>'}${(()=>{const real=s.quizzes.filter(x=>!x.all);const both=real.some(x=>x.kind==='sheet')&&real.some(x=>x.kind!=='sheet');let last=null;return s.quizzes.map(q=>{
+  <div class="quizlist">${s.quizzes.length?'':'<p class="lead" style="margin:0">Nothing here yet.</p>'}${s.pool&&s.pool.length?`<button class="quizbtn all" id="randBtn" type="button"><b>🎲 Random Quiz</b><span>${Math.min(20,s.pool.length)} random questions</span><span class="pill">Start</span></button>`:''}${(()=>{const real=s.quizzes.filter(x=>!x.all);const both=real.some(x=>x.kind==='sheet')&&real.some(x=>x.kind!=='sheet');let last=null;return s.quizzes.map(q=>{
     let head='';
     if(both&&!q.all){const k=q.kind==='sheet'?'sheets':'quizzes';if(k!==last){head=`<div class="seclabel"><span>${k}</span></div>`;last=k}}
     const a=saved[s.id+q.id]||[]; const d=a.filter(x=>x!==undefined&&x!==null).length;
     const r=(shuf[s.id+q.id]||q.questions).filter((x,k)=>a[k]===x.a).length;
     return head+`<button class="quizbtn${q.all?' all':''}" data-quiz="${q.id}"><b>${q.title}</b><span>${q.questions.length} questions${d?` · ${d} answered (${r} correct)`:''}</span><span class="pill">${d?'Continue':'Start'}</span></button>`}).join('')})()}</div>`;
   document.getElementById('backBtn').onclick=()=>go('home');
+  const rb=document.getElementById('randBtn');
+  if(rb) rb.onclick=()=>{
+    newRand(s);
+    go('quiz',s.id,'rand');
+  };
   document.querySelectorAll('[data-quiz]').forEach(b=>b.onclick=()=>go('quiz',s.id,b.dataset.quiz));
 }
 
+function newRand(s){
+  const n=Math.min(20,s.pool.length);
+  s.used=s.used||new Set();
+  let fresh=s.pool.filter(q=>!s.used.has(q));
+  if(fresh.length<n){ s.used=new Set(); fresh=s.pool.slice(); }
+  const picked=mixQs(fresh,true).slice(0,n);
+  picked.forEach(q=>s.used.add(q));
+  s.randQuiz={id:'rand',title:'Random Quiz',exam:true,revealed:false,questions:picked};
+  saved[s.id+'rand']=null; shuf[s.id+'rand']=null;
+}
 function quiz(){
-  const s = SUBJECTS.find(x=>x.id===st.sub), z = s.quizzes.find(x=>x.id===st.quiz), key = s.id+z.id;
+  const s = SUBJECTS.find(x=>x.id===st.sub), z = s.quizzes.find(x=>x.id===st.quiz)||s.randQuiz, key = s.id+z.id;
   const Qs = shuf[key] = shuf[key] || mixQs(shuffled(z.questions), false);
   const ans = saved[key] = saved[key] || Array(Qs.length).fill(null);
+  const exam=!!z.exam&&!z.revealed;
   let cur=0;
   let rowMode=innerWidth<=600; try{const v=localStorage.getItem('dotsRow'); if(v!==null) rowMode=v==='1';}catch(e){}
   app.innerHTML = bar('← Back') + `<div class="qhead"><div class="qnum" style="margin:0">${s.name}</div><h1 style="margin:2px 0 0;direction:ltr;text-align:left">${z.title}</h1></div>
@@ -1630,11 +1647,11 @@ function quiz(){
   updateProg(); applyMode();
 
   function drawQ(k){
-    const q=Qs[k], a=ans[k], done=a!==null;
+    const q=Qs[k], a=ans[k], done=a!==null&&!exam, picked=a!==null&&exam;
     let h=`<div class="qnum">Question ${k+1} / ${Qs.length}</div><p class="qtext">${blankify(q.q)}</p>${q.tbl||''}<div class="opts">${q.o.map((t,i)=>{
-      let c='opt'; if(done){ if(i===q.a)c+=' right'; else if(i===a)c+=' wrong'; else c+=' faded'; }
-      const m=done?(i===q.a?'<span class="mark">✓ Correct</span>':(i===a?'<span class="mark">✗ Your answer</span>':'')):'';
-      return `<button class="${c}" data-k="${k}" data-i="${i}" ${done?'disabled':''}><span class="k">${L[i]}</span><span>${/^<svg/.test(t)?t:esc(t)}</span>${m}</button>`}).join('')}</div>`;
+      let c='opt'; if(picked&&i===a)c+=' sel'; if(done){ if(i===q.a)c+=' right'; else if(i===a)c+=' wrong'; else c+=' faded'; }
+      const m=picked?(i===a?'<span class="mark">● Your answer</span>':''):done?(i===q.a?'<span class="mark">✓ Correct</span>':(i===a?'<span class="mark">✗ Your answer</span>':'')):'';
+      return `<button class="${c}" data-k="${k}" data-i="${i}" ${a!==null&&!exam?'disabled':''}><span class="k">${L[i]}</span><span>${/^<svg/.test(t)?t:esc(t)}</span>${m}</button>`}).join('')}</div>`;
     if(done){ const ok=a===q.a;
       h+=`<div class="explain ${ok?'good':'miss'}"><div class="verdict">${ok?'Correct':'Wrong · Answer: '+L[q.a]+(/^<svg/.test(q.o[q.a])?'':' ('+esc(q.o[q.a])+')')}</div><div class="ex-body">
         <div><h3>معنى السؤال</h3><p>${q.ar}</p></div>
@@ -1642,7 +1659,7 @@ function quiz(){
         ${q.no?`<div><h3>ملاحظة</h3><p>${q.no}</p></div>`:''}</div></div>`; }
     const el=document.getElementById('q'+k); el.innerHTML=h;
     el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ ans[k]=+b.dataset.i; drawQ(k); updateProg();
-      el.querySelector('.explain').scrollIntoView({behavior:'smooth',block:'nearest'}); });
+      const ex=el.querySelector('.explain'); if(ex) ex.scrollIntoView({behavior:'smooth',block:'nearest'}); });
   }
 
   function applyMode(){
@@ -1657,7 +1674,7 @@ function quiz(){
     const b=document.getElementById('exBtn'); b.textContent=exHidden?'👁 Show explanation':'🙈 Hide explanation'; b.setAttribute('aria-pressed',exHidden);
   }
   document.getElementById('exBtn').onclick=()=>{exHidden=!exHidden;try{localStorage.setItem('hideEx',exHidden?'1':'0')}catch(e){}applyEx();};
-  applyEx();
+  if(z.exam) exHidden=false; applyEx(); if(exam) document.getElementById('exBtn').style.display='none';
   /* إعادة الكويز من غير ما تخرج منه (ضغطتين للتأكيد) */
   (function(){
     const rb=document.getElementById('restartBtn'); let t=0;
@@ -1667,7 +1684,7 @@ function quiz(){
         rb.classList.add('warn'); rb.textContent='Sure? ↻';
         t=setTimeout(()=>{rb.classList.remove('warn');rb.textContent='↻ Restart';},3000); return;
       }
-      clearTimeout(t); saved[key]=null; shuf[key]=null; go('quiz',s.id,z.id);
+      clearTimeout(t); if(z.exam){newRand(s);} else {saved[key]=null; shuf[key]=null;} go('quiz',s.id,z.id);
     };
   })();
   document.getElementById('dotsMode').onclick=()=>{rowMode=!rowMode;try{localStorage.setItem('dotsRow',rowMode?'1':'0')}catch(e){}applyMode();};
@@ -1686,17 +1703,18 @@ function quiz(){
   window.onscroll=onScroll;
   function updateProg(){
     const d=ans.filter(x=>x!==null).length, r=ans.filter((x,k)=>x===Qs[k].a).length;
-    document.getElementById('pScore').textContent=`Correct: ${r} / ${d}`;
+    document.getElementById('pScore').textContent=exam?`Answered: ${d} / ${Qs.length}`:`Correct: ${r} / ${d}`;
     setCur(cur);
     const dots=document.getElementById('pDots'); dots.innerHTML='';
-    Qs.forEach((q,k)=>{ const b=document.createElement('button'); b.className='dot '+(ans[k]===null?'':(ans[k]===q.a?'ok':'bad'))+(k===cur?' cur':''); b.setAttribute('aria-label','Question '+(k+1)); b.textContent=k+1;
+    Qs.forEach((q,k)=>{ const b=document.createElement('button'); b.className='dot '+(ans[k]===null?'':(exam?'':(ans[k]===q.a?'ok':'bad')))+(k===cur?' cur':''); if(exam&&ans[k]!==null){b.style.background='var(--accent)';b.style.color='#fff';} b.setAttribute('aria-label','Question '+(k+1)); b.textContent=k+1;
       b.onclick=()=>document.getElementById('q'+k).scrollIntoView({behavior:'smooth',block:'start'}); dots.appendChild(b); });
     const f=document.getElementById('final');
     if(d===Qs.length){ const pct=Math.round(r/Qs.length*100);
       const msg='';
       f.innerHTML=`<div class="qcard"><div class="qnum">Result</div><div class="score">${r}/${Qs.length}</div><p style="margin:0;font-weight:600">${pct}%</p>
-        <div class="next"><button class="btn ghost" id="again">Retry</button><button class="btn" id="toSub">Back to ${s.name}</button></div></div>`;
-      document.getElementById('again').onclick=()=>{saved[key]=null;shuf[key]=null;go('quiz',s.id,z.id)};
+        <div class="next">${exam?'<button class="btn ghost" id="review">Review answers</button>':''}<button class="btn ghost" id="again">Retry</button><button class="btn" id="toSub">Back to ${s.name}</button></div></div>`;
+      document.getElementById('again').onclick=()=>{ if(z.exam){newRand(s);} else {saved[key]=null;shuf[key]=null;} go('quiz',s.id,z.id)};
+      const rv=document.getElementById('review'); if(rv) rv.onclick=()=>{z.revealed=true;go('quiz',s.id,z.id)};
       document.getElementById('toSub').onclick=()=>go('subject',s.id);
     } else f.innerHTML='';
   }
