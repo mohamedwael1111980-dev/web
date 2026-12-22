@@ -1,4 +1,11 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>/* winter */
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+#yard{position:relative;height:150px;margin-bottom:-12px;z-index:2;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;direction:ltr}
+.hero:has(+#yard){margin-bottom:0}
+#yard .cap{pointer-events:none;position:absolute;left:-2px;bottom:0;width:calc(100% + 4px);height:24px;filter:drop-shadow(0 1px 2px #0005)}
+#yard .ball{position:absolute;left:0;bottom:0;width:60px;height:60px;overflow:visible;will-change:transform}
+</style>
+</head><body>
 <title>quiestions</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -232,6 +239,131 @@ html.m .score{font-size:46px}
 @media (prefers-reduced-motion:reduce){#toTop{transition:none}}
 </style>
 
+<canvas id="snow" aria-hidden="true"></canvas>
+<script>
+let queued=false;
+const balls=[], GROUND=10, MIN=8, MAX=30;
+const root=b=>{while(b.on)b=b.on;return b;};
+const hitBy=a=>balls.find(b=>root(b)!==root(a)&&Math.hypot(a.x-b.x,a.y+a.r-b.y-b.r)<(a.r+b.r)*.85);
+function burst(b){
+  const yard=document.getElementById('yard'), i=balls.indexOf(b);
+  if(i<0) return;
+  balls.splice(i,1);
+  for(const o of balls) if(o.on===b){o.on=null;o.y=GROUND;o.fall=true;}
+  if(!yard) return;
+  for(let k=0;k<14;k++){
+    const d=document.createElement('i'), z=3+Math.random()*b.r/3, a=Math.random()*6.28, v=b.r+Math.random()*30;
+    d.style.cssText=`position:absolute;left:${b.x}px;bottom:${b.y+b.r}px;width:${z}px;height:${z}px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0006;pointer-events:none;z-index:3`;
+    yard.appendChild(d);
+    d.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*v}px,${-Math.abs(Math.sin(a))*v}px)`,opacity:1,offset:.45},{transform:`translate(${Math.cos(a)*v*1.6}px,${b.y+b.r-GROUND}px)`,opacity:0}],{duration:600,easing:'ease-in'}).onfinish=()=>d.remove();
+  }
+}
+const smash=(a,b)=>{burst(a);burst(b);navigator.vibrate&&navigator.vibrate(30);};
+function fly(b){
+  b.vy-=.6; b.x+=b.vx; b.y+=b.vy;
+  const t=hitBy(b), yard=document.getElementById('yard');
+  if(!yard){b.flying=false;b.y=GROUND;return;}
+  if(t) smash(b,t);
+  else if(b.y<=GROUND||b.x<b.r||b.x>yard.clientWidth-b.r){b.y=Math.max(GROUND,b.y);burst(b);}
+  draw();
+  if(balls.includes(b)) requestAnimationFrame(()=>fly(b));
+}
+function winter(){
+  const list=document.querySelector('.quizlist');
+  if(!list) return;
+  list.insertAdjacentHTML('beforebegin','<div id="yard" role="img" aria-label="snow: drag to roll snowballs"><svg class="cap" viewBox="0 0 400 24" preserveAspectRatio="none"><path fill="#fff" d="M0 18Q0 8 18 8Q60 3 100 9T200 6T300 9T382 6Q400 6 400 18Q390 23 370 17Q340 13 300 17T210 15T120 18T40 15Q10 24 0 18Z"/></svg></div>');
+  const yard=document.getElementById('yard');
+  let cur=null, lastX=0, lastY=0, vx=0, vy=0, when=0;
+  const pos=e=>{const q=yard.getBoundingClientRect();return{x:e.clientX-q.left,y:q.bottom-e.clientY,w:q.width}};
+  yard.onpointerdown=e=>{
+    const p=pos(e);
+    cur=[...balls].reverse().find(b=>Math.hypot(p.x-b.x,p.y-b.y-b.r)<b.r+6);
+    if(!cur){
+      if(p.y>50) return;
+      if(balls.length>=8) balls.shift();
+      cur={x:p.x,y:GROUND,r:MIN,a:0}; balls.push(cur);
+    }
+    lastX=p.x; lastY=p.y; vx=vy=0; when=e.timeStamp; yard.setPointerCapture(e.pointerId); draw();
+  };
+  yard.onpointermove=e=>{
+    if(!cur) return;
+    const p=pos(e), d=p.x-lastX, dt=Math.max(8,e.timeStamp-when);
+    vx=d/dt*16; vy=(p.y-lastY)/dt*16; lastX=p.x; lastY=p.y; when=e.timeStamp;
+    const loaded=balls.some(b=>b.on===cur);
+    cur.x=Math.max(cur.r,Math.min(p.w-cur.r,p.x));
+    cur.on=null;
+    if(p.y<50||loaded){ /* rolling on the snow */
+      cur.y=GROUND; cur.r=Math.min(MAX,cur.r+Math.abs(d)*.06); cur.a+=d/cur.r*57;
+    } else cur.y=Math.min(150-cur.r*2,p.y-cur.r); /* carried */
+    const t=Math.hypot(vx,vy)>12&&hitBy(cur);
+    if(t){smash(cur,t);cur=null;draw();return;}
+    if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;draw();});}
+  };
+  yard.onpointerup=yard.onpointercancel=e=>{
+    if(!cur) return;
+    if(e.timeStamp-when<90&&Math.hypot(vx,vy)>12&&cur.y>GROUND){ /* thrown */
+      cur.on=null; cur.flying=true; cur.vx=vx; cur.vy=vy; fly(cur); cur=null; return;
+    }
+    if(cur.y>GROUND){
+      const base=balls.find(b=>b!==cur&&cur.r<=b.r+2&&Math.abs(b.x-cur.x)<b.r&&cur.y>b.y+b.r&&!balls.some(o=>o.on===b));
+      if(base){cur.on=base;cur.a=0;} else cur.y=GROUND;
+    }
+    cur=null; draw();
+  };
+  yard.ondblclick=()=>{balls.length=0;draw();};
+  draw();
+}
+function draw(){
+  const yard=document.getElementById('yard');
+  if(!yard) return;
+  /* stacked balls follow the one under them */
+  for(let i=0;i<3;i++) for(const b of balls) if(b.on){b.x=b.on.x;b.y=b.on.y+b.on.r*1.65;}
+  for(const b of balls) if(b.el&&!balls.includes(b.on)) b.on=null;
+  yard.querySelectorAll('.ball').forEach(el=>{if(!balls.some(b=>b.el===el))el.remove();});
+  for(const b of balls){
+    if(!b.el||!yard.contains(b.el)){
+      yard.insertAdjacentHTML('beforeend','<svg class="ball" viewBox="-20 -20 40 40"></svg>');
+      b.el=yard.lastElementChild; b.look=null;
+    }
+    const head=b.on&&!balls.some(o=>o.on===b), body=!b.on&&balls.some(o=>o.on===b), mid=b.on&&!head;
+    const look=head?'head':body?'body':mid?'mid':'ball';
+    if(b.look!==look){
+      b.look=look;
+      let h='<circle r="20" fill="#f4f6f8" stroke="#aab6c8" stroke-width=".6"/><path d="M-17 10A20 20 0 0 0 19 6Q8 20-17 10" fill="#d5dde8"/>';
+      if(look==='ball') h+='<g class="spin" fill="#c9d3e0"><circle cx="-8" cy="-6" r="2"/><circle cx="7" cy="8" r="2.5"/><circle cx="10" cy="-9" r="1.5"/></g>';
+      if(look==='head') h+='<g fill="#222"><circle cx="-6" cy="-5" r="2.6"/><circle cx="8" cy="-5" r="2.6"/></g><path d="M0 2L15 5L0 8Z" fill="#e8763a"/>';
+      if(look==='body'||look==='mid') h+='<path d="M-17-3L-32-14M-26-10L-33-7M17-3L32-14M26-10L33-7" stroke="#4a3a30" stroke-width="2.5" stroke-linecap="round"/>';
+      b.el.innerHTML=h;
+    }
+    const sp=b.el.querySelector('.spin'); if(sp) sp.setAttribute('transform','rotate('+b.a+')');
+    b.el.style.zIndex=b.on?2:1;
+    b.el.style.transition=b.fall?'transform .18s ease-in':'none'; b.fall=false;
+    b.el.style.transform=`translate3d(${b.x-30}px,${30-b.r-b.y}px,0) scale(${b.r/30})`;
+  }
+}
+(()=>{
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c=document.getElementById('snow'), x=c.getContext('2d');
+  let W,H;
+  const size=()=>{W=c.width=innerWidth;H=c.height=innerHeight};
+  size(); addEventListener('resize',size);
+  const f=Array.from({length:45},()=>({x:Math.random(),y:Math.random(),r:1+Math.random()*2,p:Math.random()*6}));
+  let color='', read=0, last=0;
+  (function fall(t=0){
+    x.clearRect(0,0,W,H);
+    if(!document.getElementById('yard')){requestAnimationFrame(fall);return;} /* home only */
+    if(t-read>1000||!color){read=t;const bg=getComputedStyle(document.body).backgroundColor.match(/\d+/g);color=bg&&+bg[0]<128?'#ffffffb0':'#7f9cc4a0';}
+    const dt=Math.min(50,t-last)/16.7; last=t; x.fillStyle=color;
+    x.beginPath();
+    for(const k of f){
+      k.y=(k.y+k.r*.0004*dt)%1;
+      const px=k.x*W+Math.sin(t/1500+k.p)*12, py=k.y*H; x.moveTo(px+k.r,py); x.arc(px,py,k.r,0,7);
+    }
+    x.fill();
+    requestAnimationFrame(fall);
+  })();
+})();
+</script>
 <canvas id="bg" aria-hidden="true"></canvas>
 <div class="wrap" id="app"></div>
 <button id="toTop" type="button" aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
@@ -1638,6 +1770,7 @@ function home(){
       <span class="pill">Open</span>
     </button>`).join('')}</div>`;
   document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>go('subject',b.dataset.sub));
+  winter();
 }
 
 function subject(){
