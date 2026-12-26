@@ -60,6 +60,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.25;margin:28px 0 6px;font-weight
   background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .quizbtn:hover{border-color:var(--accent)}
 .quizbtn b{font-family:var(--font-mono);font-weight:500;font-size:18px;direction:ltr}
+.quizbtn b .lec{font-weight:300;font-size:13px;opacity:.55}
 .quizbtn.all{border-color:var(--accent);background:var(--accent-soft)}
 .quizbtn span{color:var(--muted);font-size:14px}
 .pill{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:2px 12px;font-size:13px;font-weight:600;white-space:nowrap}
@@ -1718,7 +1719,7 @@ M("If the Central Bank of Egypt increases interest rates, this is an example of:
 
 const SUBJECTS = [
   {id:'ml', doc:'Dr. Dina Saif', sym:'ML', name:'Machine Learning', ar:'تعلّم الآلة',
-   quizzes:[ {id:'quiz1', title:'quiz 1', questions:Q}, {id:'quiz2', title:'quiz 2', questions:Q2}, {id:'quiz3', title:'quiz 3', questions:Q3}, {id:'quiz4', title:'quiz 4', questions:Q4}, {id:'quiz5', title:'quiz 5', questions:Q5}, {id:'quiz6', title:'quiz 6', questions:Q6}, {id:'quiz7', title:'quiz 7', questions:Q7}, {id:'quiz8', title:'quiz 8', questions:Q8}, {id:'quiz9', title:'quiz 9', questions:Q9} ]},
+   quizzes:[ {id:'quiz1', title:'quiz 1', questions:Q, lec:'lec2'}, {id:'quiz2', title:'quiz 2', questions:Q2, lec:'lec2'}, {id:'quiz3', title:'quiz 3', questions:Q3, lec:'lec3'}, {id:'quiz4', title:'quiz 4', questions:Q4, lec:'lec3'}, {id:'quiz5', title:'quiz 5', questions:Q5, lec:'lec1'}, {id:'quiz6', title:'quiz 6', questions:Q6, lec:'lec2'}, {id:'quiz7', title:'quiz 7', questions:Q7, lec:'lec5'}, {id:'quiz8', title:'quiz 8', questions:Q8, lec:'lec7'}, {id:'quiz9', title:'quiz 9', questions:Q9, lec:'lec8'} ]},
   {id:'net', doc:'Dr. Amani Abdel Hamid', sym:'NET', name:'Network', ar:'الشبكات',
    quizzes:[ {id:'quiz1', title:'quiz 1', questions:N1}, {id:'quiz2', title:'quiz 2', questions:N2}, {id:'quiz3', title:'quiz 3', questions:N3}, {id:'quiz4', title:'quiz 4', questions:N4}, {id:'sheet1', kind:'sheet', title:'sheet 1', questions:NSH1}, {id:'sheet2', kind:'sheet', title:'sheet 2', questions:NSH2}, {id:'sheet3', kind:'sheet', title:'sheet 3', questions:NSH3}, {id:'sheet4', kind:'sheet', title:'sheet 4', questions:NSH4}, {id:'sheet5', kind:'sheet', title:'sheet 5', questions:NSH5}, {id:'sheet6', kind:'sheet', title:'sheet 6', questions:NSH6}, {id:'sheet7', kind:'sheet', title:'sheet 7', questions:NSH7}, {id:'sheet8', kind:'sheet', title:'sheet 8', questions:NSH8}, {id:'sheet9', kind:'sheet', title:'sheet 9', questions:NSH9}, {id:'sheet10', kind:'sheet', title:'sheet 10', questions:NSH10} ]},
   {id:'num', doc:'Dr. Iman Ahmed', sym:'NUM', name:'Numerical', ar:'التحليل العددي', quizzes:[ {id:'sheet1', kind:'sheet', title:'sheet 1', questions:NS1}, {id:'sheet2', kind:'sheet', title:'sheet 2', questions:NS2}, {id:'sheet3', kind:'sheet', title:'sheet 3', questions:NS3}, {id:'sheet4', kind:'sheet', title:'sheet 4', questions:NS4}, {id:'sheet5', kind:'sheet', title:'sheet 5', questions:NS5}, {id:'quiz1', title:'quiz 1', questions:NQ1}, {id:'quiz2', title:'quiz 2', questions:NQ2} ]},
@@ -1817,7 +1818,7 @@ function subject(){
     if(both&&!q.all){const k=q.kind==='sheet'?'sheets':'quizzes';if(k!==last){head=`<div class="seclabel"><span>${k}</span></div>`;last=k}}
     const a=saved[s.id+q.id]||[]; const d=a.filter(x=>x!==undefined&&x!==null).length;
     const r=(shuf[s.id+q.id]||q.questions).filter((x,k)=>a[k]===x.a).length;
-    return head+`<button class="quizbtn${q.all?' all':''}" data-quiz="${q.id}"><b>${q.title}</b><span>${q.questions.length} questions${d?` · ${d} answered (${r} correct)`:''}</span><span class="pill">${d?'Continue':'Start'}</span></button>`}).join('')})()}</div>`;
+    return head+`<button class="quizbtn${q.all?' all':''}" data-quiz="${q.id}"><b>${q.title}${q.lec?` <small class="lec">(${q.lec})</small>`:''}</b><span>${q.questions.length} questions${d?` · ${d} answered (${r} correct)`:''}</span><span class="pill">${d?'Continue':'Start'}</span></button>`}).join('')})()}</div>`;
   document.getElementById('backBtn').onclick=()=>go('home');
   const rb=document.getElementById('randBtn');
   if(rb) rb.onclick=()=>{
